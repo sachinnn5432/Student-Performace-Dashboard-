@@ -1,0 +1,101 @@
+library(shiny)
+library(ggplot2)
+library(reshape2)
+
+# ----- Sample Data -----
+students <- data.frame(
+  Student = c("Raj", "sachin", "sameer", "Ritik", "Ishika", "Mayra", "Rehan", "Amrit", "Raunak", "Shyam"),
+  Math = c(78, 85, 62, 90, 56, 88, 75, 95, 68, 80),
+  Science = c(82, 79, 60, 93, 58, 85, 72, 91, 65, 83),
+  English = c(74, 81, 69, 88, 70, 80, 73, 90, 66, 85),
+  Geography = c(72, 69, 80, 63, 48, 85, 62, 91, 85, 81)
+)
+
+# Calculate average marks
+students$Average <- rowMeans(students[, c("Math", "Science", "English", "Geography")])
+students$Rank <- rank(-students$Average, ties.method = "first")
+
+# Convert for plotting
+long_data <- melt(students[, 1:4], id.vars = "Student", 
+                  variable.name = "Subject", value.name = "Marks")
+
+# ----- UI -----
+ui <- fluidPage(
+  titlePanel("🎓 Student Performance Dashboard"),
+  
+  sidebarLayout(
+    sidebarPanel(
+      selectInput("subject", "Select Subject:", 
+                  choices = c("Math", "Science", "English", "Geography", "Average"),
+                  selected = "Average"),
+      selectInput("chartType", "Select Chart Type:",
+                  choices = c("Bar Chart", "Line Chart"),
+                  selected = "Bar Chart"),
+      hr(),
+      h5("Summary Statistics"),
+      verbatimTextOutput("summaryOutput"),
+      hr(),
+      h5("Top Performer:"),
+      textOutput("topStudent")
+    ),
+    
+    mainPanel(
+      plotOutput("performancePlot", height = "400px"),
+      hr(),
+      tableOutput("dataTable")
+    )
+  )
+)
+
+# ----- SERVER -----
+server <- function(input, output) {
+  
+  # Dynamic Plot
+  output$performancePlot <- renderPlot({
+    if (input$subject == "Average") {
+      data <- students
+      p <- ggplot(data, aes(x = Student, y = Average, fill = Student))
+    } else {
+      data <- students[, c("Student", input$subject)]
+      names(data)[2] <- "Marks"
+      p <- ggplot(data, aes(x = Student, y = Marks, fill = Student))
+    }
+    
+    if (input$chartType == "Bar Chart") {
+      p + geom_bar(stat = "identity") +
+        labs(title = paste(input$subject, "Performance"), 
+             x = "Student", y = "Marks") +
+        theme_minimal()
+    } else {
+      p + geom_line(aes(group = 1, color = Student)) +
+        geom_point(size = 3) +
+        labs(title = paste(input$subject, "Performance"), 
+             x = "Student", y = "Marks") +
+        theme_minimal()
+    }
+  })
+  
+  # Summary Statistics
+  output$summaryOutput <- renderPrint({
+    if (input$subject == "Average") {
+      summary(students$Average)
+    } else {
+      summary(students[[input$subject]])
+    }
+  })
+  
+  # Top Student
+  output$topStudent <- renderText({
+    top <- students[which.max(students$Average), "Student"] 
+    paste("🏆", top, "with Average Marks =", 
+          round(max(students$Average), 2))
+  })
+  
+  # Display Data Table
+  output$dataTable <- renderTable({
+    students
+  })
+}
+
+# ----- Run App -----
+shinyApp(ui = ui, server = server)
